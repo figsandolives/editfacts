@@ -1,0 +1,1356 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>سستم إدخال القيم الغذائية برمز QR</title>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- QR Code Library: (Provides global 'QRCode' variable) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+  /* ✅ تحديث: تقليل الهامش إلى 3 مم */
+  @page { size: A4 landscape; margin: 3mm; } 
+
+  .print-only { display: none; }
+
+  @media print {
+    .no-print { display: none !important; }
+    .print-only { display: block !important; }
+
+    /* إظهار منطقة الطباعة فقط */
+    body * { visibility: hidden !important; }
+    #printArea, #printArea * { visibility: visible !important; }
+
+    #printArea {
+      position: fixed !important; 
+      top: 0;
+      left: 0;
+      background: white;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    /* A4 landscape (297x210mm). Usable space after 3mm margin: 291mm x 204mm */
+    .print-page {
+      width: 291mm;
+      height: 210mm;
+      padding: 0;
+      margin: 0;
+      box-sizing: border-box;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .print-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 4mm;
+      width: 280mm;
+      height: 207mm;
+      padding: 0;
+    }
+
+    .print-card {
+      border: 1px solid #000; 
+      padding: 4mm;
+      box-sizing: border-box;
+      overflow: hidden;
+      transform: scale(0.92); 
+      transform-origin: center center;
+      line-height: 1.2; 
+    }
+
+    .print-card::after {
+  content: "";
+  display: block;
+  height: 15mm;   /* 👈 كبرها إذا احتجت */
+}
+
+    /* ===== Titles & Names ===== */
+    .nf-title {
+      font-weight: 900;
+      font-size: 18px;
+      border-bottom: 5px solid #000;
+      padding-bottom: 3px;
+      text-align: left;
+      direction: ltr;
+    }
+
+    .nf-name-ar {
+      font-weight: 800;
+      font-size: 12px;
+      margin-top: 3px;
+      direction: rtl;
+      text-align: right;
+    }
+
+    .nf-name-en {
+      font-size: 10px;
+      direction: ltr;
+      margin-bottom: 2px;
+      text-align: left;
+    }
+
+    /* ===== Ingredients (NEW) ===== */
+    .nf-ing-ar {
+      font-size: 9px;
+      color: #111;
+      margin-top: 2px;
+      line-height: 1.15;
+      direction: rtl;
+      text-align: right;
+      max-height: 18mm;
+      overflow: hidden;
+    }
+
+    .nf-ing-en {
+      font-size: 8.5px;
+      color: #111;
+      margin-top: 1px;
+      margin-bottom: 3px;
+      line-height: 1.15;
+      direction: ltr;
+      text-align: left;
+      max-height: 16mm;
+      overflow: hidden;
+    }
+
+    /* ===== Rows ===== */
+    .nf-row {
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid #000;
+      padding: 1px 0;
+      font-size: 11px;
+      direction: ltr;
+    }
+
+    .nf-row.thick {
+      border-top: 3px solid #000; 
+      font-weight: 800;
+    }
+
+    .nf-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 65%;
+    }
+
+    .nf-dv {
+      font-size: 9px;
+      margin-inline-start: 4px;
+      white-space: nowrap;
+      font-weight: normal;
+    }
+
+    /* ===== Footer ===== */
+    .nf-foot {
+      border-top: 1px solid #000;
+      margin-top: 4px;
+      padding-top: 3px;
+      font-size: 9px;
+      line-height: 1.2;
+    }
+  }
+
+  .amt-dv {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+  }
+</style>
+
+</head>
+
+<body class="bg-slate-50 text-slate-900">
+
+<!-- ===== Header (No changes here) ===== -->
+<header class="no-print bg-white border-b sticky top-0 z-40">
+  <div class="max-w-7xl mx-auto px-4 py-4 flex items-center gap-4">
+    <img src="https://placehold.co/48x48/93c5fd/1e3a8a?text=NF" class="w-12 h-12 rounded border bg-slate-50">
+
+    <div>
+      <h1 class="text-xl font-bold">سستم إدخال القيم الغذائية</h1>
+      <p class="text-sm text-slate-500">إدارة المنتجات برمز QR</p>
+    </div>
+
+    <div class="ms-auto flex gap-2">
+      <button id="langToggle" class="px-3 py-2 border rounded">EN</button>
+      <button id="btnAdd" class="px-4 py-2 bg-black text-white rounded">+ إضافة منتج</button>
+      <button id="btnPrint" class="px-4 py-2 border rounded bg-blue-100 text-blue-800 font-semibold disabled:opacity-50">طباعة المنتجات المحددة</button>
+    </div>
+  </div>
+
+  <!-- Filters & Master Checkbox -->
+  <div class="max-w-7xl mx-auto px-4 pb-4 grid grid-cols-1 md:grid-cols-5 gap-2 items-center">
+    
+    <!-- تحديد الكل -->
+    <div class="flex items-center gap-2">
+      <input type="checkbox" id="selectAllCheckbox" class="w-4 h-4 text-blue-600 rounded">
+      <label for="selectAllCheckbox" id="selectAllLabel" class="text-sm font-medium text-slate-700 select-none">${t("تحديد الكل","Select All")}</label>
+    </div>
+    <!-- نهاية تحديد الكل -->
+
+    <input id="searchInput" class="border rounded px-3 py-2" placeholder="بحث باسم المنتج">
+    <select id="filterMain" class="border rounded px-3 py-2"></select>
+    <select id="filterCat" class="border rounded px-3 py-2"></select>
+    <select id="filterDate" class="border rounded px-3 py-2">
+      <option value="desc">الأحدث</option>
+      <option value="asc">الأقدم</option>
+    </select>
+  </div>
+</header>
+
+<!-- ===== Main ===== -->
+<main class="max-w-7xl mx-auto px-4 py-6">
+  <div id="productsWrap" class="space-y-4"></div>
+</main>
+
+<!-- ===== Print Area ===== -->
+<section id="printArea" class="print-only"></section>
+
+<!-- ===== Modal (Add/Edit) (No changes here) ===== -->
+<div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-xl w-full max-w-5xl p-5 overflow-auto max-h-[90vh]">
+    <h2 class="font-bold text-lg mb-4">إضافة / تعديل منتج</h2>
+
+    <form id="productForm" class="space-y-4">
+
+      <div class="grid md:grid-cols-2 gap-3">
+        <input id="nameAr" class="border rounded px-3 py-2" placeholder="اسم المنتج عربي" required>
+        <input id="nameEn" class="border rounded px-3 py-2" placeholder="Product name English" dir="ltr" required>
+      </div>
+      
+      <!-- الأقسام مع الإضافة - تم تعديل الترتيب هنا -->
+      <div class="grid md:grid-cols-4 gap-3">
+        <!-- 1. QR Code value is generated automatically from Product ID -->
+        <input id="qrCodeUrl" class="border rounded px-3 py-2 bg-slate-100 text-slate-500" placeholder="رابط رمز QR (يُنشأ تلقائياً)" dir="ltr" readonly>
+        
+        <!-- 2. Diet Category Select/Input (النظام الغذائي) -->
+        <div>
+          <select id="dietCategorySelect" class="border rounded px-3 py-2 w-full"></select>
+          <input id="dietCategoryNew" class="border rounded px-3 py-2 w-full mt-1 hidden" placeholder="أدخل كاتيجوري (النظام الغذائي) جديد">
+        </div>
+
+        <!-- 3. Main Section Select/Input (القسم الرئيسي) -->
+        <div>
+          <select id="mainSectionSelect" class="border rounded px-3 py-2 w-full"></select>
+          <input id="mainSectionNew" class="border rounded px-3 py-2 w-full mt-1 hidden" placeholder="أدخل القسم الرئيسي الجديد">
+        </div>
+        
+        <!-- 4. Sub Section Select/Input (القسم الفرعي) -->
+        <div>
+          <select id="subSectionSelect" class="border rounded px-3 py-2 w-full"></select>
+          <input id="subSectionNew" class="border rounded px-3 py-2 w-full mt-1 hidden" placeholder="أدخل القسم الفرعي الجديد">
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-3">
+        <textarea id="ingAr" class="border rounded px-3 py-2" placeholder="المكونات عربي"></textarea>
+        <textarea id="ingEn" class="border rounded px-3 py-2" placeholder="Ingredients English" dir="ltr"></textarea>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-3">
+        <input id="price" class="num border rounded px-3 py-2" placeholder="السعر (KD)">
+        <input id="amountPer" class="num border rounded px-3 py-2" placeholder="الحصة (g)">
+        <input id="imageFile" type="file" class="border rounded px-3 py-2">
+      </div>
+
+      <!-- ===== Nutrition fields (Unchanged) ===== -->
+      <div class="rounded-xl border bg-slate-50 p-4 space-y-3">
+        <div class="font-bold">القيم الغذائية | Nutrition</div>
+
+        <div class="grid md:grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm font-semibold block mb-1">Calories / السعرات</label>
+            <div class="flex items-center gap-2">
+              <input id="calories" class="num border rounded px-3 py-2 w-full" placeholder="120">
+              <span class="text-sm text-slate-500">kcal</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="text-sm font-semibold block mb-1">From Fat / من الدهون</label>
+            <div class="flex items-center gap-2">
+              <input id="fromFat" class="num border rounded px-3 py-2 w-full" placeholder="30">
+              <span class="text-sm text-slate-500">kcal</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fat -->
+        <div class="grid md:grid-cols-3 gap-3">
+          <div>
+            <label class="text-sm font-semibold block mb-1">Total Fat / إجمالي الدهون</label>
+            <div class="flex items-center gap-2">
+              <input id="totalFatAmt" class="num border rounded px-3 py-2 w-full" placeholder="5">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">DV%</label>
+            <div class="flex items-center gap-2">
+              <input id="totalFatDv" class="num border rounded px-3 py-2 w-full" placeholder="8">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+          <div></div>
+
+          <div>
+            <label class="text-sm font-semibold block mb-1">Saturated / دهون مشبعة</label>
+            <div class="flex items-center gap-2">
+              <input id="satFatAmt" class="num border rounded px-3 py-2 w-full" placeholder="2">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">DV%</label>
+            <div class="flex items-center gap-2">
+              <input id="satFatDv" class="num border rounded px-3 py-2 w-full" placeholder="10">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">Trans / دهون مهدرجة</label>
+            <div class="flex items-center gap-2">
+              <input id="transFatAmt" class="num border rounded px-3 py-2 w-full" placeholder="0">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chol + Sodium -->
+        <div class="grid md:grid-cols-4 gap-3">
+          <div>
+            <label class="text-sm font-semibold block mb-1">Cholesterol / كوليسترول</label>
+            <div class="flex items-center gap-2">
+              <input id="cholAmt" class="num border rounded px-3 py-2 w-full" placeholder="0">
+              <span class="text-sm text-slate-500">mg</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">DV%</label>
+            <div class="flex items-center gap-2">
+              <input id="cholDv" class="num border rounded px-3 py-2 w-full" placeholder="0">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">Sodium / صوديوم</label>
+            <div class="flex items-center gap-2">
+              <input id="sodAmt" class="num border rounded px-3 py-2 w-full" placeholder="120">
+              <span class="text-sm text-slate-500">mg</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">DV%</label>
+            <div class="flex items-center gap-2">
+              <input id="sodDv" class="num border rounded px-3 py-2 w-full" placeholder="5">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Carbs + Fiber + Protein -->
+        <div class="grid md:grid-cols-6 gap-3">
+          <div class="md:col-span-2">
+            <label class="text-sm font-semibold block mb-1">Total Carbohydrates / كاربوهيدرات</label>
+            <div class="flex items-center gap-2">
+              <input id="carbAmt" class="num border rounded px-3 py-2 w-full" placeholder="20">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">DV%</label>
+            <div class="flex items-center gap-2">
+              <input id="carbDv" class="num border rounded px-3 py-2 w-full" placeholder="7">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="text-sm font-semibold block mb-1">Dietary Fiber / الألياف</label>
+            <div class="flex items-center gap-2">
+              <input id="fiberAmt" class="num border rounded px-3 py-2 w-full" placeholder="3">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">DV%</label>
+            <div class="flex items-center gap-2">
+              <input id="fiberDv" class="num border rounded px-3 py-2 w-full" placeholder="12">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="text-sm font-semibold block mb-1">Protein / بروتين</label>
+            <div class="flex items-center gap-2">
+              <input id="proteinAmt" class="num border rounded px-3 py-2 w-full" placeholder="6">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">DV%</label>
+            <div class="flex items-center gap-2">
+              <input id="proteinDv" class="num border rounded px-3 py-2 w-full" placeholder="12">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sugars -->
+        <div class="grid md:grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm font-semibold block mb-1">Total Sugars / إجمالي السكريات</label>
+            <div class="flex items-center gap-2">
+              <input id="sugarAmt" class="num border rounded px-3 py-2 w-full" placeholder="4">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">Added Sugar / سكر مضاف</label>
+            <div class="flex items-center gap-2">
+              <input id="addedSugarAmt" class="num border rounded px-3 py-2 w-full" placeholder="2">
+              <span class="text-sm text-slate-500">g</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Minerals DV -->
+        <div class="grid md:grid-cols-4 gap-3">
+          <div>
+            <label class="text-sm font-semibold block mb-1">Calcium / كالسيوم (DV%)</label>
+            <div class="flex items-center gap-2">
+              <input id="calciumDv" class="num border rounded px-3 py-2 w-full" placeholder="2">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">Iron / حديد (DV%)</label>
+            <div class="flex items-center gap-2">
+              <input id="ironDv" class="num border rounded px-3 py-2 w-full" placeholder="4">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">Potassium / بوتاسيوم (DV%)</label>
+            <div class="flex items-center gap-2">
+              <input id="potassiumDv" class="num border rounded px-3 py-2 w-full" placeholder="1">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-semibold block mb-1">Vitamin D / فيتامين د (DV%)</label>
+            <div class="flex items-center gap-2">
+              <input id="vitdDv" class="num border rounded px-3 py-2 w-full" placeholder="0">
+              <span class="text-sm text-slate-500">%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-lg bg-white border p-3 text-xs text-slate-700 space-y-1">
+          <div>* تستند النسبة المئوية للقيم اليومية على نظام غذائي يحتوي على 2000 سعرة حرارية</div>
+          <div dir="ltr">* Percent Daily Values are based on a 2,000 calorie diet</div>
+        </div>
+      </div>
+      <!-- ===== End Nutrition fields ===== -->
+
+      <div class="flex justify-end gap-2 pt-4">
+        <button type="button" id="btnCancel" class="border px-4 py-2 rounded">إلغاء</button>
+        <button type="submit" class="bg-emerald-600 text-white px-5 py-2 rounded">حفظ</button>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<!-- ===== App Script (part 3 continues imports + firebase + full logic) ===== -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import {
+    getFirestore, collection, addDoc, doc, updateDoc, deleteDoc,
+    query, orderBy, onSnapshot, serverTimestamp, setDoc
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+  import {
+    getStorage, ref as sRef, uploadBytes, getDownloadURL, deleteObject
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js";
+
+  // ===== CONSTANTS =====
+  const BASE_PRODUCT_URL = "https://figsandolives.github.io/facts/?id="; 
+
+  // ===== Helpers =====
+  // ✅ الإصلاح: الوصول إلى المكتبة QRCode من الـ window لتكون متاحة داخل نطاق الوحدة
+  const QRCode = window.QRCode;
+
+  function esc(s){ return (s ?? "").toString(); }
+  function t(ar, en){ return lang === "ar" ? ar : en; }
+
+  /**
+   * دالة توليد رمز QR
+   * @param {string} elementId - ID لعنصر HTML (عادةً div) حيث سيتم رسم الرمز.
+   * @param {string} value - النص أو الرابط الذي سيتم ترميزه في رمز QR.
+   * @param {number} size - حجم الرمز 
+   */
+  function generateQRCode(elementId, value, size = 128) {
+    const el = document.getElementById(elementId);
+    if (!el) {
+        // console.warn("QR element not found:", elementId);
+        return;
+    }
+
+    // مسح المحتوى القديم (لضمان إعادة الرسم)
+    el.innerHTML = ""; 
+
+    try {
+        if (!QRCode) {
+            throw new Error("QRCode library not loaded or undefined.");
+        }
+        new QRCode(el, {
+            text: value,
+            width: size,
+            height: size,
+            colorDark : "#000000",
+            colorLight : "#ffffff",
+            correctLevel : QRCode.CorrectLevel.H
+        });
+        const canvas = el.querySelector('canvas');
+        if (canvas) {
+            canvas.style.width = `${size}px`;
+            canvas.style.height = `${size}px`;
+        }
+    } catch(e) {
+        console.error("Failed to generate QR code:", e);
+        el.innerHTML = `<div class="text-red-500 text-xs">${t("فشل في إنشاء رمز QR","QR failed")}</div>`;
+    }
+  }
+
+  // ===== Firebase Config & Init (Keep as is) =====
+  const firebaseConfig = {
+    apiKey: "AIzaSyAcIwwapktH2nxyZczVKFacTrLh1o-EgdM",
+    authDomain: "shakkak-8f90f.firebaseapp.com",
+    databaseURL: "https://shakkak-8f90f-default-rtdb.firebaseio.com",
+    projectId: "shakkak-8f90f",
+    storageBucket: "shakkak-8f90f.firebaseapp.com",
+    messagingSenderId: "1039276785290",
+    appId: "1:1039276785290:web:9523f9e1ddf7db7410f773",
+    measurementId: "G-XFGQ90337E"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const storage = getStorage(app);
+
+  // ===== DOM =====
+  const productsWrap = document.getElementById("productsWrap");
+  const printArea = document.getElementById("printArea");
+
+  const btnAdd = document.getElementById("btnAdd");
+  const btnPrint = document.getElementById("btnPrint");
+  const langToggle = document.getElementById("langToggle");
+  const selectAllCheckbox = document.getElementById("selectAllCheckbox");
+  const selectAllLabel = document.getElementById("selectAllLabel");
+
+  const modal = document.getElementById("modal");
+  const productForm = document.getElementById("productForm");
+  const btnCancel = document.getElementById("btnCancel");
+
+  const searchInput = document.getElementById("searchInput");
+  const filterMain = document.getElementById("filterMain");
+  const filterCat = document.getElementById("filterCat");
+  const filterDate = document.getElementById("filterDate");
+  
+  // Modal Inputs 
+  const qrCodeUrlInput = document.getElementById("qrCodeUrl"); 
+
+  const mainSectionSelect = document.getElementById("mainSectionSelect");
+  const mainSectionNewInput = document.getElementById("mainSectionNew");
+  const subSectionSelect = document.getElementById("subSectionSelect");
+  const subSectionNewInput = document.getElementById("subSectionNew");
+  const dietCategorySelect = document.getElementById("dietCategorySelect");
+  const dietCategoryNewInput = document.getElementById("dietCategoryNew");
+
+
+  // ===== State Management (New: Checkboxes) =====
+  let selectedProductIds = new Set(); 
+  let allProducts = [];
+  let editingId = null;
+  let currentImageUrl = null;
+  
+  let allMainSections = [];
+  let allSubSections = [];
+  let allDietCategories = [];
+
+  // ===== Language (Keep as is) =====
+  let lang = localStorage.getItem("admin_lang") || "ar";
+  function setLangUI(){
+    document.documentElement.lang = lang;
+    document.documentElement.dir = (lang === "ar") ? "rtl" : "ltr";
+    langToggle.textContent = (lang === "ar") ? "EN" : "AR";
+    document.title = (lang === "ar") ? "سستم إدخال القيم الغذائية برمز QR" : "Nutrition QR System";
+    
+    // Update select all label based on current filter state
+    updateMasterCheckboxState();
+  }
+  setLangUI(); 
+
+  langToggle.addEventListener("click", () => {
+    lang = (lang === "ar") ? "en" : "ar";
+    localStorage.setItem("admin_lang", lang);
+    setLangUI();
+    renderAll();
+  });
+
+  // ===== Arabic digits -> English (Keep as is) =====
+  function toLatinDigits(str) {
+    if (str == null) return "";
+    const map = {"٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"4","۴":"4","۵":"5","۶":"6","٧":"7","۸":"8","۹":"9","٫":".","٬":""};
+    return String(str).split("").map(ch => map[ch] ?? ch).join("");
+  }
+
+  document.addEventListener("input", (e) => {
+    if (e.target.classList?.contains("num")) {
+      e.target.value = toLatinDigits(e.target.value);
+    }
+  });
+  
+  // Helper to manage master checkbox and label:
+  function updateMasterCheckboxState() {
+    // نحصل على المنتجات المفلترة حالياً
+    const filteredIds = applyFilters(allProducts).map(p => p.id);
+    // نحسب عدد المنتجات المحددة من بين المنتجات المفلترة
+    const selectedCount = [...selectedProductIds].filter(id => filteredIds.includes(id)).length;
+    const totalFiltered = filteredIds.length;
+
+    btnPrint.disabled = selectedCount === 0;
+
+    if (totalFiltered === 0) {
+        selectAllCheckbox.checked = false;
+        selectAllCheckbox.disabled = true;
+        selectAllLabel.textContent = t("لا يوجد منتجات","No products");
+        btnPrint.textContent = t("طباعة المنتجات المحددة (0)","Print Selected (0)");
+    } else {
+        selectAllCheckbox.disabled = false;
+        if (selectedCount === totalFiltered) {
+            selectAllCheckbox.checked = true;
+            selectAllLabel.textContent = t(`تم تحديد الكل (${totalFiltered})`,`All selected (${totalFiltered})`);
+        } else if (selectedCount > 0) {
+            selectAllCheckbox.checked = false; 
+            // set indeterminate state if supported, otherwise just unchecked (visually better)
+            // selectAllCheckbox.indeterminate = selectedCount > 0 && selectedCount < totalFiltered; 
+            selectAllLabel.textContent = t(`تم تحديد ${selectedCount} من ${totalFiltered}` , `${selectedCount} of ${totalFiltered} selected`);
+        } else {
+            selectAllCheckbox.checked = false;
+            selectAllLabel.textContent = t(`تحديد الكل (${totalFiltered})`,`Select All (${totalFiltered})`);
+        }
+        btnPrint.textContent = t(`طباعة المنتجات المحددة (${selectedCount})`,`Print Selected (${selectedCount})`);
+    }
+  }
+
+
+  // ===== Category Data & Realtime Listeners (Keep as is) =====
+  const mainSectionsCol = collection(db, "mainSections");
+  const subSectionsCol = collection(db, "subSections");
+  const dietCategoriesCol = collection(db, "dietCategories");
+
+  const NEW_OPTION_VALUE = "___NEW_SECTION___";
+
+  // Helper to populate select and handle new input visibility (Keep as is)
+  function populateSelect(selectEl, inputEl, data, currentProductValue){
+    selectEl.innerHTML = `<option value="">-- ${t("اختر أو أضف","Select or Add")} --</option>`;
+    data.sort((a,b) => a.name.localeCompare(b.name)).forEach(item => {
+      const selected = item.name === currentProductValue;
+      selectEl.innerHTML += `<option value="${item.name}" ${selected ? 'selected' : ''}>${item.name}</option>`;
+    });
+    
+    // Add the 'Add New' option
+    const newOption = document.createElement('option');
+    newOption.value = NEW_OPTION_VALUE;
+    newOption.textContent = t("إضافة قسم جديد...", "Add New Section...");
+    selectEl.appendChild(newOption);
+    
+    inputEl.value = "";
+    inputEl.classList.add('hidden');
+
+    if (currentProductValue && !data.some(item => item.name === currentProductValue)) {
+      selectEl.value = currentProductValue; 
+    } else if (!currentProductValue) {
+       selectEl.value = "";
+    }
+    
+    if (selectEl.value && selectEl.value !== NEW_OPTION_VALUE) {
+        inputEl.classList.add('hidden');
+    }
+
+    selectEl.onchange = () => {
+      if (selectEl.value === NEW_OPTION_VALUE) {
+        inputEl.classList.remove('hidden');
+        inputEl.focus();
+      } else {
+        inputEl.classList.add('hidden');
+      }
+    };
+  }
+
+  // Realtime listeners for categories (Keep as is)
+  onSnapshot(mainSectionsCol, (snap) => {
+    allMainSections = snap.docs.map(d => ({ id: d.id, name: d.data().name })).filter(d => d.name);
+    if (modal.classList.contains("hidden")) {
+      renderAll();
+    }
+  });
+  onSnapshot(subSectionsCol, (snap) => {
+    allSubSections = snap.docs.map(d => ({ id: d.id, name: d.data().name })).filter(d => d.name);
+    if (modal.classList.contains("hidden")) {
+      renderAll();
+    }
+  });
+  onSnapshot(dietCategoriesCol, (snap) => {
+    allDietCategories = snap.docs.map(d => ({ id: d.id, name: d.data().name })).filter(d => d.name);
+    if (modal.classList.contains("hidden")) {
+      renderAll();
+    }
+  });
+
+
+  // ===== Modal open/close (Updated to reflect QR URL field) =====
+  let currentMainSection = null;
+  let currentSubSection = null;
+  let currentDietCategory = null;
+
+  function openModal(productId = null){ 
+    modal.classList.remove("hidden"); 
+    modal.classList.add("flex"); 
+
+    // Update QR URL field
+    qrCodeUrlInput.value = productId ? BASE_PRODUCT_URL + productId : t("سيتم توليد الرابط بعد الحفظ","URL will be generated after save");
+    
+    // Populate dropdowns on opening the modal
+    populateSelect(dietCategorySelect, dietCategoryNewInput, allDietCategories, currentDietCategory);
+    populateSelect(mainSectionSelect, mainSectionNewInput, allMainSections, currentMainSection);
+    populateSelect(subSectionSelect, subSectionNewInput, allSubSections, currentSubSection);
+    
+
+    // If editing, make sure the value is correctly reflected
+    if (editingId) {
+        if (currentMainSection && allMainSections.every(c => c.name !== currentMainSection)) {
+            mainSectionSelect.value = currentMainSection;
+        }
+        if (currentSubSection && allSubSections.every(c => c.name !== currentSubSection)) {
+            subSectionSelect.value = currentSubSection;
+        }
+        if (currentDietCategory && allDietCategories.every(c => c.name !== currentDietCategory)) {
+            dietCategorySelect.value = currentDietCategory;
+        }
+    }
+  }
+
+  function closeModal(){
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+    productForm.reset();
+    document.getElementById("imageFile").value = ""; 
+    editingId = null;
+    currentImageUrl = null;
+    currentMainSection = null;
+    currentSubSection = null;
+    currentDietCategory = null;
+    qrCodeUrlInput.value = ""; // Clear QR URL on close
+  }
+  btnCancel.addEventListener("click", closeModal);
+  modal.addEventListener("click", (e)=>{ if(e.target === modal) closeModal(); });
+
+  btnAdd.addEventListener("click", () => {
+    editingId = null;
+    currentImageUrl = null;
+    openModal();
+  });
+
+
+  // ===== Filters UI options (Keep as is) =====
+  function buildFilterOptions(){
+    const mains = Array.from(new Set(allMainSections.map(c => c.name))).sort();
+    const cats  = Array.from(new Set(allDietCategories.map(c => c.name))).sort();
+    
+    allProducts.forEach(p => {
+        if (p.mainSection && !mains.includes(p.mainSection)) mains.push(p.mainSection);
+        if (p.dietCategory && !cats.includes(p.dietCategory)) cats.push(p.dietCategory);
+    });
+    mains.sort();
+    cats.sort();
+    
+    filterMain.innerHTML = `<option value="">${t("القسم الرئيسي (الكل)","Main (All)")}</option>` +
+      mains.map(v=>`<option value="${v}">${v}</option>`).join("");
+
+    filterCat.innerHTML = `<option value="">${t("كاتيجوري (الكل)","Category (All)")}</option>` +
+      cats.map(v=>`<option value="${v}">${v}</option>`).join("");
+  }
+
+  // ===== Apply filters (Keep as is) =====
+  function applyFilters(items){
+    const q = (searchInput.value||"").trim().toLowerCase();
+    const main = filterMain.value;
+    const cat = filterCat.value;
+    const dir = filterDate.value;
+
+    let out = items.slice();
+
+    if (q) out = out.filter(p =>
+      (p.nameAr||"").toLowerCase().includes(q) ||
+      (p.nameEn||"").toLowerCase().includes(q)
+    );
+
+    if (main) out = out.filter(p => p.mainSection === main);
+    if (cat) out = out.filter(p => p.dietCategory === cat);
+
+    out.sort((a,b) => {
+      const ta = a.createdAtMs || 0;
+      const tb = b.createdAtMs || 0;
+      return dir === "asc" ? ta - tb : tb - ta;
+    });
+
+    return out;
+  }
+
+  // ===== Render product card (Updated for Checkbox) =====
+  function renderCard(p){
+    const card = document.createElement("div");
+    card.className = "rounded-xl border bg-white overflow-hidden";
+
+    const created = p.createdAtMs ? new Date(p.createdAtMs).toLocaleString(lang==="ar"?"ar-KW":"en-GB") : "";
+    const n = p.nutrition || {};
+    const qrCodeUrl = BASE_PRODUCT_URL + p.id; 
+    
+    // Checkbox for selection
+    const isSelected = selectedProductIds.has(p.id);
+
+    card.innerHTML = `
+      <div class="p-4 border-b flex flex-wrap gap-3 items-start">
+        <!-- Checkbox -->
+        <input type="checkbox" class="product-checkbox w-6 h-6 mt-1 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500" data-id="${p.id}" ${isSelected ? 'checked' : ''}>
+
+        <div class="flex items-center gap-3">
+          <img src="${p.imageUrl||"https://placehold.co/64x64/93c5fd/1e3a8a?text=NF"}" class="w-16 h-16 rounded border object-cover bg-slate-50" />
+          <div>
+            <div class="font-bold text-lg">${p.nameAr||""}</div>
+            <div class="text-sm text-slate-500" dir="ltr">${p.nameEn||""}</div>
+            <div class="text-xs text-slate-400 mt-1">${created}</div>
+          </div>
+        </div>
+
+        <div class="ms-auto flex items-center gap-2">
+          <button class="edit-btn px-3 py-1 rounded border text-sm" data-id="${p.id}">${t("تعديل","Edit")}</button>
+          <button class="del-btn px-3 py-1 rounded border border-red-300 text-red-600 text-sm" data-id="${p.id}">${t("حذف","Delete")}</button>
+        </div>
+      </div>
+
+      <div class="p-4 grid lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2">
+          <div class="grid md:grid-cols-2 gap-2 text-sm">
+            <div class="rounded border p-2"><b>${t("السعر","Price")}:</b> ${p.price||""} KD</div>
+            <div class="rounded border p-2"><b>${t("Amount per","Amount per")}:</b> ${n.amountPerG||""} g</div>
+            <div class="rounded border p-2"><b>${t("القسم","Main")}:</b> ${p.mainSection||""}</div>
+            <div class="rounded border p-2"><b>${t("القسم الفرعي","Sub")}:</b> ${p.subSection||""}</div>
+            <div class="rounded border p-2"><b>${t("كاتيجوري","Category")}:</b> ${p.dietCategory||""}</div>
+            <div class="rounded border p-2 overflow-hidden text-ellipsis"><b>${t("رابط QR","QR Link")}:</b> <span dir="ltr">${qrCodeUrl}</span></div>
+          </div>
+
+          <!-- Nutrition Table (Details hidden for brevity) -->
+          <div class="mt-3 rounded border overflow-hidden">
+             <div class="bg-slate-50 p-2 font-semibold">${t("القيم الغذائية","Nutrition Facts")}</div>
+             <div class="p-3 space-y-2 text-sm">
+                <div class="flex justify-between border-b pb-1"><span>${t("السعرات","Calories")}</span><span><b>${n.calories||""}</b> kcal</span></div>
+                <div class="flex justify-between border-b pb-1"><span>${t("إجمالي الدهون","Total Fat")}</span><span><b>${n.totalFatAmt||""}</b> g</span></div>
+                <div class="flex justify-between border-b pb-1"><span>${t("صوديوم","Sodium")}</span><span><b>${n.sodAmt||""}</b> mg</span></div>
+                <div class="flex justify-between border-b pb-1"><span>${t("كاربوهيدرات","Carbohydrates")}</span><span><b>${n.carbAmt||""}</b> g</span></div>
+                <div class="flex justify-between border-b pb-1"><span>${t("بروتين","Protein")}</span><span><b>${n.proteinAmt||""}</b> g</span></div>
+                <div class="text-xs text-slate-600 mt-2">* ${t("تستند النسبة المئوية للقيم اليومية على نظام غذائي يحتوي على 2000 سعرة حرارية","Percent Daily Values are based on a 2,000 calorie diet")}</div>
+             </div>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="rounded border p-3">
+            <div class="font-semibold mb-1">${t("المكونات بالعربي","Ingredients (Arabic)")}</div>
+            <div class="text-sm text-slate-700 whitespace-pre-wrap">${p.ingredientsAr||""}</div>
+          </div>
+
+          <div class="rounded border p-3">
+            <div class="font-semibold mb-1" dir="ltr">${t("المكونات بالإنجليزي","Ingredients (English)")}</div>
+            <div class="text-sm text-slate-700 whitespace-pre-wrap" dir="ltr">${p.ingredientsEn||""}</div>
+          </div>
+
+          <!-- حاوية رمز QR -->
+          <div class="rounded border p-3 text-center">
+            <div class="font-semibold mb-2">${t("رمز QR للمنتج","Product QR Code")}</div>
+            <div id="qr-${p.id}" class="inline-block p-2 border border-slate-200"></div>
+          </div>
+          <!-- نهاية تحديث رمز QR -->
+        </div>
+      </div>
+    `;
+
+    card.dataset.qrId = `qr-${p.id}`;
+    card.dataset.qrUrl = qrCodeUrl;
+
+    return card;
+  }
+  
+  function buildPrintPages(printArea, list, lang){
+  const esc = (s)=> (s ?? "").toString();
+  printArea.innerHTML = "";
+  const perPage = 4;
+
+  for (let i = 0; i < list.length; i += perPage) {
+    const page = document.createElement("div");
+    page.className = "print-page";
+
+    // ✅ فاصل صفحة فقط لو في صفحات بعدها
+    if ((i + perPage) < list.length) {
+      page.style.pageBreakAfter = 'always';
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "print-grid";
+
+    list.slice(i, i + perPage).forEach(p => {
+      const card = document.createElement("div");
+      card.className = "print-card";
+      const n = p.nutrition || {};
+
+      card.innerHTML = `
+        <div class="nf-title">Nutrition Facts</div>
+
+        <div class="nf-name-ar">${esc(p.nameAr)}</div>
+        <div class="nf-name-en">${esc(p.nameEn)}</div>
+
+        <div class="nf-ing-ar">
+  <strong>المكونات:</strong> ${esc(p.ingredientsAr || "")}
+</div>
+
+<div class="nf-ing-en">
+  <strong>Ingredients:</strong> ${esc(p.ingredientsEn || "")}
+</div>
+
+        <div class="nf-row">
+          <span class="nf-label">Amount per / الحصة</span>
+          <span><strong>${esc(n.amountPerG)}</strong> g</span>
+        </div>
+
+        <div class="nf-row thick">
+          <span class="nf-label">Calories / السعرات</span>
+          <span><strong>${esc(n.calories)}</strong> kcal</span>
+        </div>
+
+        <div class="nf-row">
+          <span class="nf-label">From Fat / من الدهون</span>
+          <span>${esc(n.fromFat)} kcal</span>
+        </div>
+
+        <div class="nf-row thick">
+          <span class="nf-label">إجمالي الدهون / Total Fat</span>
+          <span><strong>${esc(n.totalFatAmt)}</strong> g <span class="nf-dv">DV% ${esc(n.totalFatDv)}</span></span>
+        </div>
+
+        <div class="nf-row">
+          <span class="nf-label">دهون مشبعة / Saturated Fat</span>
+          <span>${esc(n.satFatAmt)} g <span class="nf-dv">DV% ${esc(n.satFatDv)}</span></span>
+        </div>
+
+        <div class="nf-row">
+          <span class="nf-label">دهون مهدرجة / Trans Fat</span>
+          <span>${esc(n.transFatAmt)} g</span>
+        </div>
+
+        <div class="nf-row thick">
+          <span class="nf-label">كوليسترول / Cholesterol</span>
+          <span><strong>${esc(n.cholAmt)}</strong> mg <span class="nf-dv">DV% ${esc(n.cholDv)}</span></span>
+        </div>
+
+        <div class="nf-row">
+          <span class="nf-label">صوديوم / Sodium</span>
+          <span>${esc(n.sodAmt)} mg <span class="nf-dv">DV% ${esc(n.sodDv)}</span></span>
+        </div>
+
+        <div class="nf-row thick">
+          <span class="nf-label">إجمالي الكاربوهيدرات / Total Carbohydrates</span>
+          <span><strong>${esc(n.carbAmt)}</strong> g <span class="nf-dv">DV% ${esc(n.carbDv)}</span></span>
+        </div>
+
+        <div class="nf-row">
+          <span class="nf-label">الألياف الغذائية / Dietary Fiber</span>
+          <span>${esc(n.fiberAmt)} g <span class="nf-dv">DV% ${esc(n.fiberDv)}</span></span>
+        </div>
+
+        <div class="nf-row">
+          <span class="nf-label">بروتين / Protein</span>
+          <span>${esc(n.proteinAmt)} g <span class="nf-dv">DV% ${esc(n.proteinDv)}</span></span>
+        </div>
+
+        <div class="nf-row thick">
+          <span class="nf-label">إجمالي السكريات / Total Sugars</span>
+          <span>${esc(n.sugarAmt)} g</span>
+        </div>
+
+        <div class="nf-row">
+          <span class="nf-label">سكر مضاف / Added Sugar</span>
+          <span>${esc(n.addedSugarAmt)} g</span>
+        </div>
+
+        <div class="nf-row thick">
+          <span class="nf-label">كالسيوم / Calcium</span>
+          <span class="nf-dv">${esc(n.calciumDv)}%</span>
+        </div>
+        <div class="nf-row">
+          <span class="nf-label">حديد / Iron</span>
+          <span class="nf-dv">${esc(n.ironDv)}%</span>
+        </div>
+        <div class="nf-row">
+          <span class="nf-label">بوتاسيوم / Potassium</span>
+          <span class="nf-dv">${esc(n.potassiumDv)}%</span>
+        </div>
+        <div class="nf-row">
+          <span class="nf-label">فيتامين د / Vitamin D</span>
+          <span class="nf-dv">${esc(n.vitdDv)}%</span>
+        </div>
+
+        <div class="nf-foot">
+          <div style="direction:rtl; margin-bottom:2px;">* تستند النسبة المئوية للقيم اليومية على نظام غذائي يحتوي على 2000 سعرة حرارية</div>
+          <div style="direction:ltr;">* Percent Daily Values are based on a 2000 calorie diet</div>
+        </div>
+      `;
+
+      grid.appendChild(card);
+    });
+
+    page.appendChild(grid);
+    printArea.appendChild(page);
+  }
+}
+
+
+  function renderAll(){
+    buildFilterOptions();
+    const filtered = applyFilters(allProducts);
+
+    productsWrap.innerHTML = "";
+    
+    // لإدارة الـ QR: نجمع البطاقات أولاً ثم نرسم الـ QR بعد إضافة جميع البطاقات
+    const cards = [];
+    filtered.forEach(p => {
+        const card = renderCard(p);
+        productsWrap.appendChild(card);
+        cards.push(card);
+    });
+
+    // تحديث: استدعاء توليد QR بعد رسم جميع العناصر لضمان وجود الـ DOM
+    cards.forEach(card => {
+        const qrId = card.dataset.qrId;
+        const qrUrl = card.dataset.qrUrl;
+        if (qrId && qrUrl) {
+            // حجم 128 مناسب للعرض في شاشة الإدارة
+            generateQRCode(qrId, qrUrl, 128); 
+        }
+    });
+
+    // تحديث حالة مربع تحديد الكل
+    updateMasterCheckboxState();
+  }
+
+  // ===== Firestore realtime (Keep as is) =====
+  const productsCol = collection(db, "products");
+  const qRef = query(productsCol, orderBy("createdAt", "desc"));
+  onSnapshot(qRef, (snap)=>{
+    allProducts = snap.docs.map(d=>{
+      const data = d.data();
+      return {
+        id: d.id,
+        ...data,
+        createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : 0
+      };
+    });
+    renderAll();
+  });
+
+  // ===== Filter listeners (Keep as is) =====
+  [searchInput, filterMain, filterCat, filterDate].forEach(el=>{
+    el.addEventListener("input", renderAll);
+    el.addEventListener("change", renderAll);
+  });
+  
+  // ===== Checkbox Listeners (New) =====
+  
+  // 1. تحديد/إلغاء تحديد منتج واحد
+  document.addEventListener("change", (e) => {
+    if (e.target.classList.contains("product-checkbox")) {
+        const id = e.target.dataset.id;
+        if (e.target.checked) {
+            selectedProductIds.add(id);
+        } else {
+            selectedProductIds.delete(id);
+        }
+        updateMasterCheckboxState();
+    }
+  });
+
+  // 2. تحديد/إلغاء تحديد الكل
+  selectAllCheckbox.addEventListener("change", () => {
+    const isChecked = selectAllCheckbox.checked;
+    const currentProductElements = document.querySelectorAll(".product-checkbox");
+    
+    // نحصل على معرّفات المنتجات المفلترة حالياً
+    const currentFilteredIds = applyFilters(allProducts).map(p => p.id);
+
+    // نمر على كل المنتجات المفلترة ونحدّث حالتها في الـ Set
+    currentFilteredIds.forEach(id => {
+        if (isChecked) {
+            selectedProductIds.add(id);
+        } else {
+            selectedProductIds.delete(id);
+        }
+    });
+    
+    // نحدّث جميع مربعات الاختيار المرئية
+    currentProductElements.forEach(cb => {
+        cb.checked = isChecked;
+    });
+
+    updateMasterCheckboxState();
+  });
+
+
+  // ===== Print with loading/wait (Updated for single print call) =====
+  btnPrint.addEventListener("click", async ()=>{
+    const filtered = applyFilters(allProducts);
+    
+    // فلترة المنتجات المحددة فقط للطباعة
+    const selectedToPrint = filtered.filter(p => selectedProductIds.has(p.id));
+    
+    if (selectedToPrint.length === 0) {
+        // نستخدم نافذة تنبيه بسيطة لتجنب مشاكل الـ confirm
+        alert(t("الرجاء تحديد منتج واحد على الأقل للطباعة.","Please select at least one product to print."));
+        return;
+    }
+    
+    // ✅ التأكد من مسح منطقة الطباعة قبل البناء
+    printArea.innerHTML = '';
+    
+    btnPrint.disabled = true;
+    const oldText = btnPrint.textContent;
+    btnPrint.textContent = t("جارٍ تجهيز الطباعة...", "Preparing print...");
+
+    // بناء صفحات الطباعة
+    buildPrintPages(printArea, selectedToPrint, lang);
+
+    // الانتظار للـ DOM ليتم تحميله بشكل كامل
+    await new Promise(r=>setTimeout(r, 600));
+
+    // ✅ حل مشكلة التكرار: نحافظ على استدعاء واحد فقط لـ window.print()
+    window.print();
+    
+    // استعادة حالة الزر بعد الطباعة
+    btnPrint.disabled = false;
+    btnPrint.textContent = oldText;
+    
+    // ✅ تفريغ منطقة الطباعة بعد الانتهاء
+    setTimeout(() => {
+        printArea.innerHTML = '';
+    }, 100); 
+  });
+
+  // ===== Edit / Delete actions (Keep as is) =====
+  document.addEventListener("click", async (e)=>{
+    const editBtn = e.target.closest(".edit-btn");
+    const delBtn  = e.target.closest(".del-btn");
+
+    if (editBtn){
+      const id = editBtn.dataset.id;
+      const p = allProducts.find(x=>x.id===id);
+      if (!p) return;
+
+      editingId = id;
+      currentImageUrl = p.imageUrl || null;
+      
+      currentMainSection = p.mainSection || "";
+      currentSubSection = p.subSection || "";
+      currentDietCategory = p.dietCategory || "";
+
+      // Fill form
+      document.getElementById("nameAr").value = p.nameAr || "";
+      document.getElementById("nameEn").value = p.nameEn || "";
+      document.getElementById("ingAr").value  = p.ingredientsAr || "";
+      document.getElementById("ingEn").value  = p.ingredientsEn || "";
+      document.getElementById("price").value  = p.price || "";
+      document.getElementById("amountPer").value = p.nutrition?.amountPerG || "";
+      
+      // نمرر الـ ID لـ openModal لعرض رابط QR في الحقل المقروء فقط
+      openModal(id);
+      
+      const n = p.nutrition || {};
+      document.getElementById("calories").value = n.calories || "";
+      document.getElementById("fromFat").value = n.fromFat || "";
+      document.getElementById("totalFatAmt").value = n.totalFatAmt || "";
+      document.getElementById("totalFatDv").value = n.totalFatDv || "";
+      document.getElementById("satFatAmt").value = n.satFatAmt || "";
+      document.getElementById("satFatDv").value = n.satFatDv || "";
+      document.getElementById("transFatAmt").value = n.transFatAmt || "";
+      document.getElementById("cholAmt").value = n.cholAmt || "";
+      document.getElementById("cholDv").value = n.cholDv || "";
+      document.getElementById("sodAmt").value = n.sodAmt || "";
+      document.getElementById("sodDv").value = n.sodDv || "";
+      document.getElementById("carbAmt").value = n.carbAmt || "";
+      document.getElementById("carbDv").value = n.carbDv || "";
+      document.getElementById("fiberAmt").value = n.fiberAmt || "";
+      document.getElementById("fiberDv").value = n.fiberDv || "";
+      document.getElementById("proteinAmt").value = n.proteinAmt || "";
+      document.getElementById("proteinDv").value = n.proteinDv || "";
+      document.getElementById("sugarAmt").value = n.sugarAmt || ""; // ✅ تم تحديث هذا السطر
+      document.getElementById("addedSugarAmt").value = n.addedSugarAmt || ""; // ✅ تم تحديث هذا السطر
+      document.getElementById("calciumDv").value = n.calciumDv || "";
+      document.getElementById("ironDv").value = n.ironDv || "";
+      document.getElementById("potassiumDv").value = n.potassiumDv || "";
+      document.getElementById("vitdDv").value = n.vitdDv || "";
+    }
+
+    if (delBtn){
+      const id = delBtn.dataset.id;
+      const p = allProducts.find(x=>x.id===id);
+      if (!p) return;
+
+      if (!confirm(t("هل أنت متأكد من حذف المنتج؟", "Are you sure you want to delete?"))) return;
+
+      try {
+        if (p.imagePath) {
+          await deleteObject(sRef(storage, p.imagePath)).catch(()=>{});
+        }
+        await deleteDoc(doc(db,"products",id));
+        // Remove from selection if deleted
+        selectedProductIds.delete(id);
+        updateMasterCheckboxState();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  });
+
+
+  // Helper function to get the final category value and save new ones (Keep as is)
+  async function getCategoryValue(selectEl, inputEl, collectionRef, existingCategories) {
+    let value = selectEl.value;
+
+    if (value === NEW_OPTION_VALUE) {
+        value = (inputEl.value || "").trim();
+        if (value) {
+            const exists = existingCategories.some(c => c.name.toLowerCase() === value.toLowerCase());
+            if (!exists) {
+                await setDoc(doc(collectionRef, value), { name: value, createdAt: serverTimestamp() });
+            }
+        }
+    }
+    
+    if (value === NEW_OPTION_VALUE || !value) {
+        value = "";
+    }
+
+    return value;
+  }
+  
+  // ===== Submit Add/Edit (Keep as is) =====
+  productForm.addEventListener("submit", async (e)=>{
+    e.preventDefault();
+
+    const nameAr = (document.getElementById("nameAr").value||"").trim();
+    const nameEn = (document.getElementById("nameEn").value||"").trim();
+    const ingredientsAr = (document.getElementById("ingAr").value||"").trim();
+    const ingredientsEn = (document.getElementById("ingEn").value||"").trim();
+    
+    const mainSection = await getCategoryValue(mainSectionSelect, mainSectionNewInput, mainSectionsCol, allMainSections);
+    const subSection = await getCategoryValue(subSectionSelect, subSectionNewInput, subSectionsCol, allSubSections);
+    const dietCategory = await getCategoryValue(dietCategorySelect, dietCategoryNewInput, dietCategoriesCol, allDietCategories);
+    
+    const price = toLatinDigits((document.getElementById("price").value||"").trim());
+    const amountPerG = toLatinDigits((document.getElementById("amountPer").value||"").trim());
+
+    const file = document.getElementById("imageFile").files?.[0];
+
+    const nutrition = {
+      amountPerG,
+      calories: toLatinDigits(document.getElementById("calories").value.trim()),
+      fromFat: toLatinDigits(document.getElementById("fromFat").value.trim()),
+      totalFatAmt: toLatinDigits(document.getElementById("totalFatAmt").value.trim()),
+      totalFatDv: toLatinDigits(document.getElementById("totalFatDv").value.trim()),
+      satFatAmt: toLatinDigits(document.getElementById("satFatAmt").value.trim()),
+      satFatDv: toLatinDigits(document.getElementById("satFatDv").value.trim()),
+      transFatAmt: toLatinDigits(document.getElementById("transFatAmt").value.trim()),
+      cholAmt: toLatinDigits(document.getElementById("cholAmt").value.trim()),
+      cholDv: toLatinDigits(document.getElementById("cholDv").value.trim()),
+      sodAmt: toLatinDigits(document.getElementById("sodAmt").value.trim()),
+      sodDv: toLatinDigits(document.getElementById("sodDv").value.trim()),
+      carbAmt: toLatinDigits(document.getElementById("carbAmt").value.trim()),
+      carbDv: toLatinDigits(document.getElementById("carbDv").value.trim()),
+      fiberAmt: toLatinDigits(document.getElementById("fiberAmt").value.trim()),
+      fiberDv: toLatinDigits(document.getElementById("fiberDv").value.trim()),
+      proteinAmt: toLatinDigits(document.getElementById("proteinAmt").value.trim()),
+      proteinDv: toLatinDigits(document.getElementById("proteinDv").value.trim()),
+      sugarAmt: toLatinDigits(document.getElementById("sugarAmt").value.trim()),
+      addedSugarAmt: toLatinDigits(document.getElementById("addedSugarAmt").value.trim()),
+      calciumDv: toLatinDigits(document.getElementById("calciumDv").value.trim()),
+      ironDv: toLatinDigits(document.getElementById("ironDv").value.trim()),
+      potassiumDv: toLatinDigits(document.getElementById("potassiumDv").value.trim()),
+      vitdDv: toLatinDigits(document.getElementById("vitdDv").value.trim()),
+    };
+
+    try {
+      let imageUrl = currentImageUrl || "";
+      let imagePath = null;
+
+      if (file) {
+        const path = `products/${editingId || "new"}/${Date.now()}_${file.name}`;
+        const ref = sRef(storage, path);
+        await uploadBytes(ref, file);
+        imageUrl = await getDownloadURL(ref);
+        imagePath = path;
+      }
+
+      const productData = {
+        nameAr, nameEn,
+        ingredientsAr, ingredientsEn,
+        price,
+        nutrition,
+        imageUrl,
+        mainSection,
+        subSection,
+        dietCategory,
+        ...(imagePath ? { imagePath } : {})
+      };
+
+
+      if (editingId) {
+        await updateDoc(doc(db,"products",editingId), productData);
+      } else {
+        await addDoc(productsCol, {
+          ...productData,
+          createdAt: serverTimestamp()
+        });
+      }
+
+      closeModal();
+    } catch (err) {
+      console.error(err);
+    }
+  });
+
+</script>
+</body>
+</html>
